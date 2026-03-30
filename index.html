@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Grok Chat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  /* Same beautiful dark theme as before - unchanged for brevity */
+  :root {
+    --bg-sidebar: #0a0a0a;
+    --bg-main: #0f0f0f;
+    --bg-input: #1a1a1a;
+    --bg-hover: rgba(255,255,255,0.06);
+    --text-primary: #f0f0f0;
+    --text-secondary: #aaaaaa;
+    --text-muted: #777777;
+    --accent: #10a37f;
+    --accent-hover: #0e8c6b;
+    --border: rgba(255,255,255,0.08);
+    --user-bubble: #1f1f1f;
+    --scrollbar: rgba(255,255,255,0.15);
+    --sidebar-width: 280px;
+    --radius: 14px;
+    --radius-sm: 10px;
+  }
+
+  html, body { height: 100%; font-family: 'Inter', system-ui, sans-serif; background: var(--bg-main); color: var(--text-primary); overflow: hidden; }
+  #app { display: flex; height: 100vh; overflow: hidden; }
+
+  /* Sidebar styles (same as previous version) */
+  #sidebar { width: var(--sidebar-width); min-width: var(--sidebar-width); background: var(--bg-sidebar); display: flex; flex-direction: column; border-right: 1px solid var(--border); overflow: hidden; transition: width 0.3s ease; }
+  #sidebar.collapsed { width: 0; min-width: 0; }
+  .sidebar-header { padding: 20px 16px 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
+  .logo { width: 32px; height: 32px; background: linear-gradient(135deg, #10a37f, #14b88f); border-radius: 10px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(16,163,127,0.3); }
+  .sidebar-brand { font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+  .btn-new-chat { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius-sm); border: none; background: transparent; color: var(--text-primary); font-size: 14.5px; font-weight: 500; cursor: pointer; }
+  .btn-new-chat:hover { background: var(--bg-hover); }
+  #chat-list { flex: 1; overflow-y: auto; padding: 4px 8px; }
+  .chat-item { padding: 10px 14px; border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 14px; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+  .chat-item:hover, .chat-item.active { background: var(--bg-hover); color: var(--text-primary); }
+  .delete-btn { opacity: 0; margin-left: auto; background: none; border: none; color: var(--text-muted); cursor: pointer; }
+  .chat-item:hover .delete-btn { opacity: 1; }
+
+  /* Main area */
+  #main { flex: 1; display: flex; flex-direction: column; background: var(--bg-main); }
+  #topbar { height: 56px; display: flex; align-items: center; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--bg-main); }
+  .btn-icon { width: 36px; height: 36px; border-radius: 10px; border: none; background: transparent; color: var(--text-secondary); cursor: pointer; }
+  .btn-icon:hover { background: var(--bg-hover); color: var(--text-primary); }
+  #messages-wrap { flex: 1; overflow-y: auto; scroll-behavior: smooth; }
+  #messages { max-width: 760px; margin: 0 auto; padding: 32px 24px; display: flex; flex-direction: column; gap: 28px; }
+  #welcome { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; text-align: center; padding: 80px 24px; }
+  .welcome-logo { width: 72px; height: 72px; background: linear-gradient(135deg, #10a37f, #14b88f); border-radius: 20px; display: flex; align-items: center; justify-content: center; margin-bottom: 24px; box-shadow: 0 10px 40px rgba(16,163,127,0.25); }
+  #welcome h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.03em; margin-bottom: 12px; }
+  #welcome p { color: var(--text-secondary); font-size: 16px; max-width: 420px; line-height: 1.6; }
+
+  .msg-row { display: flex; flex-direction: column; animation: fadeIn 0.3s ease forwards; }
+  .msg-row.user { align-items: flex-end; }
+  .msg-bubble { padding: 14px 18px; border-radius: var(--radius); font-size: 15.5px; line-height: 1.65; max-width: 85%; }
+  .msg-row.user .msg-bubble { background: var(--user-bubble); color: var(--text-primary); border-radius: var(--radius) var(--radius) 4px var(--radius); }
+  .msg-row.assistant .msg-bubble { background: transparent; padding: 0; max-width: 100%; }
+  .msg-header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .msg-avatar { width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #10a37f, #14b88f); color: white; font-weight: 600; }
+
+  #input-area { padding: 16px 24px 24px; background: var(--bg-main); }
+  #input-box { max-width: 760px; margin: 0 auto; background: var(--bg-input); border: 1px solid rgba(255,255,255,0.1); border-radius: 20px; padding: 14px 18px; box-shadow: 0 4px 20px rgba(0,0,0,0.3); }
+  #input-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(16,163,127,0.15); }
+  #input-textarea { width: 100%; border: none; background: transparent; font-size: 16px; color: var(--text-primary); resize: none; outline: none; min-height: 28px; max-height: 220px; line-height: 1.6; }
+  #input-textarea::placeholder { color: #666; }
+  #send-btn { width: 38px; height: 38px; border-radius: 12px; border: none; background: var(--accent); color: white; cursor: pointer; }
+  #send-btn:hover { background: var(--accent-hover); }
+  #stop-btn { display: none; width: 38px; height: 38px; border-radius: 12px; border: 2px solid #666; background: transparent; color: var(--text-primary); cursor: pointer; }
+  .disclaimer { text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 12px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Sidebar -->
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <div class="logo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15v-4H7l5-8v4h4l-5 8z"/></svg></div>
+      <span class="sidebar-brand">Grok Chat</span>
+    </div>
+    <div class="sidebar-actions">
+      <button class="btn-new-chat" onclick="newChat()">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        New chat
+      </button>
+    </div>
+    <div id="chat-list"></div>
+  </aside>
+
+  <!-- Main -->
+  <main id="main">
+    <header id="topbar">
+      <button class="btn-icon" onclick="toggleSidebar()">☰</button>
+      <div style="margin-left:12px; font-weight:500;">Claude Sonnet 4.6</div>
+      <div style="flex:1"></div>
+      <button class="btn-icon" onclick="openApiKeyModal()" title="API Key">🔑</button>
+    </header>
+
+    <div id="messages-wrap">
+      <div id="welcome">
+        <div class="welcome-logo"><svg viewBox="0 0 24 24" fill="white"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15v-4H7l5-8v4h4l-5 8z"/></svg></div>
+        <h1>Hello! How can I help you today?</h1>
+        <p>Powered by Claude Sonnet 4.6 via Anthropic API</p>
+      </div>
+      <div id="messages"></div>
+    </div>
+
+    <div id="input-area">
+      <div id="input-box">
+        <textarea id="input-textarea" placeholder="Message Claude..." rows="1"></textarea>
+        <div style="display:flex; justify-content:flex-end; margin-top:8px; gap:8px;">
+          <button id="stop-btn" onclick="stopGeneration()">⏹ Stop</button>
+          <button id="send-btn" onclick="sendMessage()">Send</button>
+        </div>
+      </div>
+      <p class="disclaimer">Claude can make mistakes. Verify important information.</p>
+    </div>
+  </main>
+</div>
+
+<!-- API Key Modal -->
+<div id="api-modal" style="position:fixed;inset:0;background:rgba(0,0,0,0.7);display:none;align-items:center;justify-content:center;z-index:1000;">
+  <div style="background:#1a1a1a;padding:28px;border-radius:16px;width:100%;max-width:420px;">
+    <h2 style="margin-bottom:12px;">Anthropic API Key</h2>
+    <p style="color:#aaa;margin-bottom:16px;">Your key is stored only in your browser. Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" style="color:#10a37f;">console.anthropic.com</a></p>
+    <input type="password" id="api-input" placeholder="sk-ant-..." style="width:100%;padding:12px;background:#252525;border:1px solid #444;border-radius:8px;color:white;font-family:monospace;margin-bottom:16px;">
+    <div style="display:flex;gap:12px;">
+      <button onclick="closeApiModal()" style="flex:1;padding:12px;border-radius:8px;background:#333;color:white;border:none;cursor:pointer;">Cancel</button>
+      <button onclick="saveApiKey()" style="flex:1;padding:12px;border-radius:8px;background:#10a37f;color:white;border:none;cursor:pointer;">Save Key</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" style="position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:#1a1a1a;color:white;padding:12px 24px;border-radius:12px;opacity:0;transition:opacity 0.3s;z-index:2000;"></div>
+
+<script>
+// State
+let apiKey = localStorage.getItem('anthropic_api_key') || '';
+let chats = JSON.parse(localStorage.getItem('claude_chats') || '{}');
+let currentChatId = null;
+let isGenerating = false;
+let abortController = null;
+
+// Init
+function init() {
+  renderChatList();
+  setupTextarea();
+  if (!apiKey) {
+    setTimeout(openApiKeyModal, 300);
+  }
+}
+
+// API Key Modal
+function openApiKeyModal() {
+  document.getElementById('api-modal').style.display = 'flex';
+  const input = document.getElementById('api-input');
+  input.value = '';
+  setTimeout(() => input.focus(), 100);
+}
+function closeApiModal() {
+  document.getElementById('api-modal').style.display = 'none';
+}
+function saveApiKey() {
+  const val = document.getElementById('api-input').value.trim();
+  if (!val) return alert('Please enter a valid API key');
+  apiKey = val;
+  localStorage.setItem('anthropic_api_key', apiKey);
+  closeApiModal();
+  showToast('API key saved successfully');
+}
+
+// Chat functions
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('collapsed');
+}
+
+function newChat() {
+  currentChatId = null;
+  document.getElementById('messages').innerHTML = '';
+  document.getElementById('welcome').style.display = 'flex';
+  renderChatList();
+}
+
+function renderChatList() {
+  const list = document.getElementById('chat-list');
+  const ids = Object.keys(chats).sort((a,b) => b-a);
+  if (ids.length === 0) {
+    list.innerHTML = '<div style="padding:20px 16px;color:#666;font-size:14px;">No chats yet</div>';
+    return;
+  }
+  list.innerHTML = ids.map(id => `
+    <div class="chat-item ${id === currentChatId ? 'active' : ''}" onclick="loadChat('${id}')">
+      <span>${escapeHtml(chats[id].title || 'New Chat')}</span>
+      <button class="delete-btn" onclick="event.stopImmediatePropagation();deleteChat('${id}')">✕</button>
+    </div>
+  `).join('');
+}
+
+function loadChat(id) {
+  currentChatId = id;
+  document.getElementById('welcome').style.display = 'none';
+  const messagesEl = document.getElementById('messages');
+  messagesEl.innerHTML = '';
+  (chats[id]?.messages || []).forEach(m => appendMessage(m.role, m.content));
+  renderChatList();
+}
+
+function deleteChat(id) {
+  if (confirm('Delete this chat?')) {
+    delete chats[id];
+    if (currentChatId === id) newChat();
+    localStorage.setItem('claude_chats', JSON.stringify(chats));
+    renderChatList();
+  }
+}
+
+function setupTextarea() {
+  const ta = document.getElementById('input-textarea');
+  ta.addEventListener('input', () => {
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 200) + 'px';
+  });
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+}
+
+// Send message
+async function sendMessage() {
+  if (isGenerating || !apiKey) {
+    if (!apiKey) openApiKeyModal();
+    return;
+  }
+
+  const ta = document.getElementById('input-textarea');
+  const text = ta.value.trim();
+  if (!text) return;
+
+  document.getElementById('welcome').style.display = 'none';
+
+  if (!currentChatId) {
+    currentChatId = Date.now().toString();
+    chats[currentChatId] = { title: text.slice(0, 60), messages: [] };
+  }
+
+  chats[currentChatId].messages.push({ role: 'user', content: text });
+  appendMessage('user', text);
+  ta.value = '';
+  ta.style.height = 'auto';
+
+  const thinkingId = 'thinking-' + Date.now();
+  appendThinking(thinkingId);
+  scrollToBottom();
+
+  isGenerating = true;
+  document.getElementById('send-btn').style.display = 'none';
+  document.getElementById('stop-btn').style.display = 'inline-block';
+
+  try {
+    abortController = new AbortController();
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 8192,
+        stream: true,
+        system: "You are Claude, a helpful, harmless, and honest AI assistant built by Anthropic.",
+        messages: chats[currentChatId].messages
+      }),
+      signal: abortController.signal
+    });
+
+    document.getElementById(thinkingId)?.remove();
+
+    if (!response.ok) throw new Error(`API error: ${response.status}`);
+
+    let fullText = '';
+    const msgId = 'msg-' + Date.now();
+    appendMessage('assistant', '', false, msgId);
+    const bubble = document.getElementById(msgId) || document.querySelector(`#${msgId} .msg-bubble`);
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          const dataStr = line.slice(6).trim();
+          if (dataStr === '[DONE]') break;
+          try {
+            const evt = JSON.parse(dataStr);
+            if (evt.type === 'content_block_delta' && evt.delta?.text) {
+              fullText += evt.delta.text;
+              if (bubble) bubble.innerHTML = parseMarkdown(fullText);
+              scrollToBottom();
+            }
+          } catch (e) {}
+        }
+      }
+    }
+
+    // Save assistant response
+    chats[currentChatId].messages.push({ role: 'assistant', content: fullText });
+    localStorage.setItem('claude_chats', JSON.stringify(chats));
+    renderChatList();
+
+  } catch (err) {
+    document.getElementById(thinkingId)?.remove();
+    if (err.name !== 'AbortError') {
+      appendMessage('assistant', `Error: ${err.message}`);
+    }
+  } finally {
+    isGenerating = false;
+    document.getElementById('send-btn').style.display = 'inline-block';
+    document.getElementById('stop-btn').style.display = 'none';
+    scrollToBottom();
+  }
+}
+
+function stopGeneration() {
+  abortController?.abort();
+}
+
+// Helper functions
+function appendMessage(role, content, animate = true, id = null) {
+  const wrap = document.getElementById('messages');
+  const row = document.createElement('div');
+  row.className = `msg-row ${role}`;
+  if (id) row.id = id;
+
+  if (role === 'assistant') {
+    row.innerHTML = `
+      <div class="msg-header">
+        <div class="msg-avatar">C</div>
+        <span style="font-weight:500;color:#aaa;">Claude</span>
+      </div>
+      <div class="msg-bubble" ${id ? `id="${id}"` : ''}>${parseMarkdown(content)}</div>
+    `;
+  } else {
+    row.innerHTML = `<div class="msg-bubble">${escapeHtml(content).replace(/\n/g, '<br>')}</div>`;
+  }
+  wrap.appendChild(row);
+  scrollToBottom();
+}
+
+function appendThinking(id) {
+  const wrap = document.getElementById('messages');
+  const row = document.createElement('div');
+  row.className = 'msg-row assistant';
+  row.id = id;
+  row.innerHTML = `
+    <div class="msg-header">
+      <div class="msg-avatar">C</div>
+      <span style="font-weight:500;color:#aaa;">Claude</span>
+    </div>
+    <div style="padding:10px 0;color:#888;">thinking<span style="animation: dots 1.4s steps(4) infinite;">...</span></div>
+  `;
+  wrap.appendChild(row);
+}
+
+function parseMarkdown(text) {
+  if (!text) return '';
+  let html = escapeHtml(text);
+
+  // Simple markdown (you can expand this)
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  html = html.replace(/\n/g, '<br>');
+
+  return html;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function scrollToBottom() {
+  const wrap = document.getElementById('messages-wrap');
+  wrap.scrollTop = wrap.scrollHeight;
+}
+
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.style.opacity = '1';
+  setTimeout(() => toast.style.opacity = '0', 2500);
+}
+
+// Start
+init();
+</script>
+</body>
+</html>
